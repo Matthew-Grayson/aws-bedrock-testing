@@ -8,8 +8,8 @@ You are a federal health intake triage assistant.
 
 Use only the provided text.
 Do not use real protected health information.
-Return only valid JSON with these fields:
 
+Required JSON keys:
 category
 urgency
 missing_fields
@@ -25,26 +25,6 @@ accessibility accommodations or supporting evidence for outreach activities.
 """
 
 client = boto3.client("bedrock-runtime", region_name="us-east-1")
-
-response = client.converse(
-    modelId=MODEL_ID,
-    messages=[
-        {
-            "role": "user",
-            "content": [
-                {
-                    "text": f"{SYSTEM_PROMPT}\n\nInput:\n{INPUT_TEXT}"
-                }
-            ],
-        }
-    ],
-    inferenceConfig={
-        "maxTokens": 500,
-        "temperature": 0.1,
-    },
-)
-
-output = response["output"]["message"]["content"][0]["text"]
 
 
 def clean_json_output(text: str) -> str:
@@ -62,10 +42,35 @@ def clean_json_output(text: str) -> str:
     return text
 
 
-cleaned_output = clean_json_output(output)
+def triage_text(text: str) -> dict:
+    response = client.converse(
+        modelId=MODEL_ID,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "text": f"{SYSTEM_PROMPT}\n\nInput:\n{text}"
+                    }
+                ],
+            }
+        ],
+        inferenceConfig={
+            "maxTokens": 300,
+            "temperature": 0.1,
+        },
+    )
 
-try:
-    print(json.dumps(json.loads(cleaned_output), indent=2))
-except json.JSONDecodeError:
-    print("Model returned non-JSON output:")
-    print(output)
+    output = response["output"]["message"]["content"][0]["text"]
+    cleaned_output = clean_json_output(output)
+
+    return json.loads(cleaned_output)
+
+
+if __name__ == "__main__":
+    try:
+        result = triage_text(INPUT_TEXT)
+        print(json.dumps(result, indent=2))
+    except json.JSONDecodeError as exc:
+        print("Model returned non-JSON output.")
+        print(f"JSON error: {exc}")
